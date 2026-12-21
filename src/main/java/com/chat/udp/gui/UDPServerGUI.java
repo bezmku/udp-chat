@@ -14,89 +14,159 @@ import javax.swing.JTextArea;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 import java.awt.BorderLayout;
+import java.awt.Dimension;
+import java.awt.FlowLayout;
 import java.awt.GridLayout;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 
 public class UDPServerGUI extends JFrame {
     private UDPServer server;
-    private final JLabel status = new JLabel("Stopped");
-    private final JLabel count = new JLabel("0");
-    private final JLabel port = new JLabel("5001");
+    private final JLabel status = ChatStyle.label("STOPPED", 11, ChatStyle.MUTED, true);
+    private final JLabel count = ChatStyle.label("0", 18, ChatStyle.TEXT, true);
+    private final JLabel address = ChatStyle.label("0.0.0.0:5001", 13, ChatStyle.TEXT, true);
     private final DefaultListModel<String> clients = new DefaultListModel<>();
     private final JTextArea log = new JTextArea();
+    private final JButton start = ChatStyle.button("Start server", true);
+    private final JButton stop = ChatStyle.button("Stop server", false);
+    private final Timer refreshTimer;
 
     public UDPServerGUI() {
-        super("UDP Chat Server");
+        super("UDP Chat | Server");
+        ChatStyle.install(this);
         setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
-        setSize(760, 500);
+        setMinimumSize(new Dimension(830, 560));
+        setSize(1000, 670);
         setLocationRelativeTo(null);
         buildUI();
+        refreshTimer = new Timer(500, event -> refreshClientList());
+        refreshTimer.start();
+        addWindowListener(new WindowAdapter() {
+            @Override
+            public void windowClosed(WindowEvent event) {
+                refreshTimer.stop();
+                if (server != null) server.shutdown();
+            }
+        });
     }
 
     private void buildUI() {
-        JButton start = new JButton("Start Server");
-        JButton stop = new JButton("Stop Server");
+        JPanel root = ChatStyle.panel(new BorderLayout(), ChatStyle.BACKGROUND);
+        root.add(buildHeader(), BorderLayout.NORTH);
+        root.add(buildSidebar(), BorderLayout.WEST);
+        root.add(buildLog(), BorderLayout.CENTER);
+        setContentPane(root);
+        start.addActionListener(event -> startServer());
+        stop.addActionListener(event -> stopServer());
+    }
+
+    private JPanel buildHeader() {
+        JPanel header = ChatStyle.panel(new BorderLayout(), ChatStyle.PANEL);
+        header.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(0, 0, 1, 0, ChatStyle.BORDER),
+                BorderFactory.createEmptyBorder(17, 24, 17, 24)));
+        JPanel title = ChatStyle.panel(new FlowLayout(FlowLayout.LEFT, 0, 0), ChatStyle.PANEL);
+        title.add(ChatStyle.label("UDP", 12, ChatStyle.ACCENT, true));
+        title.add(ChatStyle.label("  Chat server", 20, ChatStyle.TEXT, true));
+        header.add(title, BorderLayout.WEST);
+        JPanel actions = ChatStyle.panel(new FlowLayout(FlowLayout.RIGHT, 8, 0), ChatStyle.PANEL);
+        actions.add(start);
         stop.setEnabled(false);
+        actions.add(stop);
+        header.add(actions, BorderLayout.EAST);
+        return header;
+    }
 
-        JPanel controls = new JPanel();
-        controls.add(start);
-        controls.add(stop);
+    private JPanel buildSidebar() {
+        JPanel sidebar = ChatStyle.panel(new BorderLayout(0, 18), ChatStyle.PANEL);
+        sidebar.setPreferredSize(new Dimension(300, 0));
+        sidebar.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(0, 0, 0, 1, ChatStyle.BORDER),
+                BorderFactory.createEmptyBorder(22, 18, 18, 18)));
+        JPanel information = ChatStyle.surface(new GridLayout(0, 1, 0, 10));
+        information.setBorder(BorderFactory.createEmptyBorder(16, 15, 16, 15));
+        information.add(ChatStyle.eyebrow("Server status"));
+        information.add(status);
+        information.add(ChatStyle.eyebrow("Listen address"));
+        information.add(address);
+        information.add(ChatStyle.eyebrow("Registered clients"));
+        information.add(count);
 
-        JPanel statusPanel = new JPanel(new GridLayout(3, 2));
-        statusPanel.setBorder(BorderFactory.createTitledBorder("Server Information"));
-        statusPanel.add(new JLabel("Status:"));
-        statusPanel.add(status);
-        statusPanel.add(new JLabel("Listening port:"));
-        statusPanel.add(port);
-        statusPanel.add(new JLabel("Registered clients:"));
-        statusPanel.add(count);
-
+        JPanel roster = ChatStyle.panel(new BorderLayout(0, 10), ChatStyle.PANEL);
+        roster.add(ChatStyle.eyebrow("Registered clients"), BorderLayout.NORTH);
         JList<String> clientList = new JList<>(clients);
+        clientList.setBackground(ChatStyle.PANEL);
+        clientList.setForeground(ChatStyle.TEXT);
+        clientList.setFont(new java.awt.Font("Dialog", java.awt.Font.PLAIN, 12));
+        clientList.setFixedCellHeight(36);
+        clientList.setBorder(BorderFactory.createEmptyBorder(4, 5, 4, 5));
         JScrollPane clientScroll = new JScrollPane(clientList);
-        clientScroll.setBorder(BorderFactory.createTitledBorder("Registered UDP Clients"));
+        clientScroll.setBorder(null);
+        clientScroll.getViewport().setBackground(ChatStyle.PANEL);
+        roster.add(clientScroll, BorderLayout.CENTER);
+        sidebar.add(information, BorderLayout.NORTH);
+        sidebar.add(roster, BorderLayout.CENTER);
+        return sidebar;
+    }
 
+    private JPanel buildLog() {
+        JPanel activity = ChatStyle.panel(new BorderLayout(0, 10), ChatStyle.BACKGROUND);
+        JPanel heading = ChatStyle.panel(new BorderLayout(), ChatStyle.BACKGROUND);
+        heading.setBorder(BorderFactory.createEmptyBorder(23, 24, 10, 24));
+        heading.add(ChatStyle.label("Activity", 16, ChatStyle.TEXT, true), BorderLayout.WEST);
+        activity.add(heading, BorderLayout.NORTH);
         log.setEditable(false);
+        log.setFont(new java.awt.Font("Monospaced", java.awt.Font.PLAIN, 12));
+        log.setForeground(new java.awt.Color(184, 199, 210));
+        log.setBackground(ChatStyle.BACKGROUND);
+        log.setCaretColor(ChatStyle.ACCENT);
+        log.setBorder(BorderFactory.createEmptyBorder(10, 16, 10, 16));
         JScrollPane logScroll = new JScrollPane(log);
-        logScroll.setBorder(BorderFactory.createTitledBorder("Activity Log"));
-
-        JPanel left = new JPanel(new BorderLayout());
-        left.add(statusPanel, BorderLayout.NORTH);
-        left.add(clientScroll, BorderLayout.CENTER);
-
-        add(controls, BorderLayout.NORTH);
-        add(left, BorderLayout.WEST);
-        add(logScroll, BorderLayout.CENTER);
-
-        start.addActionListener(event -> startServer(start, stop));
-        stop.addActionListener(event -> stopServer(start, stop));
-
-        Timer refreshTimer = new Timer(500, event -> refreshClientList());
-        refreshTimer.start();
+        logScroll.setBorder(BorderFactory.createMatteBorder(1, 0, 0, 0, ChatStyle.BORDER));
+        logScroll.getViewport().setBackground(ChatStyle.BACKGROUND);
+        activity.add(logScroll, BorderLayout.CENTER);
+        return activity;
     }
 
-    private void startServer(JButton start, JButton stop) {
-        if (server != null && server.isRunning()) {
-            return;
-        }
-        try {
-            server = new UDPServer(UDPServer.PORT);
-            server.setEventListener(this::appendLog);
-            Thread serverThread = new Thread(server::start, "udp-server-thread");
-            serverThread.setDaemon(true);
-            serverThread.start();
-            status.setText("Running");
-            start.setEnabled(false);
-            stop.setEnabled(true);
-        } catch (Exception e) {
-            appendLog("Could not start server: " + e.getMessage());
-            status.setText("Error");
-        }
+    private void startServer() {
+        if (server != null && server.isRunning()) return;
+        start.setEnabled(false);
+        status.setText("STARTING");
+        status.setForeground(ChatStyle.ACCENT);
+        appendLog("Starting UDP listener on port 5001...");
+        Thread startup = new Thread(() -> {
+            try {
+                UDPServer newServer = new UDPServer(UDPServer.PORT);
+                newServer.setEventListener(this::appendLog);
+                server = newServer;
+                Thread serverThread = new Thread(newServer::start, "udp-server-thread");
+                serverThread.setDaemon(true);
+                serverThread.start();
+                SwingUtilities.invokeLater(() -> {
+                    status.setText("RUNNING");
+                    start.setEnabled(false);
+                    stop.setEnabled(true);
+                    appendLog("UDP server listening on 0.0.0.0:5001");
+                });
+            } catch (Exception e) {
+                SwingUtilities.invokeLater(() -> {
+                    status.setText("ERROR");
+                    status.setForeground(ChatStyle.ERROR);
+                    start.setEnabled(true);
+                    appendLog("Could not start server: " + e.getMessage());
+                });
+            }
+        }, "udp-server-startup");
+        startup.setDaemon(true);
+        startup.start();
     }
 
-    private void stopServer(JButton start, JButton stop) {
-        if (server != null) {
-            server.shutdown();
-        }
-        status.setText("Stopped");
+    private void stopServer() {
+        UDPServer activeServer = server;
+        server = null;
+        if (activeServer != null) activeServer.shutdown();
+        status.setText("STOPPED");
+        status.setForeground(ChatStyle.MUTED);
         count.setText("0");
         clients.clear();
         appendLog("UDP server stopped");
@@ -105,22 +175,16 @@ public class UDPServerGUI extends JFrame {
     }
 
     private void refreshClientList() {
-        if (server == null) {
-            return;
-        }
+        UDPServer activeServer = server;
+        if (activeServer == null) return;
         DefaultListModel<String> next = new DefaultListModel<>();
-        for (var client : server.getRegistry().snapshot()) {
-            next.addElement(client.getUsername() + " "
-                    + client.getAddress().getHostAddress()
-                    + ":" + client.getPort());
+        for (var client : activeServer.getRegistry().snapshot()) {
+            next.addElement(client.getUsername() + "  "
+                    + client.getAddress().getHostAddress() + ":" + client.getPort());
         }
-        SwingUtilities.invokeLater(() -> {
-            clients.clear();
-            for (int i = 0; i < next.size(); i++) {
-                clients.addElement(next.get(i));
-            }
-            count.setText(String.valueOf(next.size()));
-        });
+        clients.clear();
+        for (int i = 0; i < next.size(); i++) clients.addElement(next.get(i));
+        count.setText(String.valueOf(next.size()));
     }
 
     private void appendLog(String message) {

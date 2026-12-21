@@ -101,6 +101,7 @@ public class UDPClient {
             } catch (IOException e) {
                 if (connected) {
                     System.out.println("[err] Connection lost: " + e.getMessage());
+                    messageListener.accept("[error] Connection lost: " + e.getMessage());
                 }
                 connected = false;
             }
@@ -144,6 +145,7 @@ public class UDPClient {
                 return;
             } catch (IOException e) {
                 System.out.println("[err] Heartbeat failed: " + e.getMessage());
+                messageListener.accept("[error] Connection lost: " + e.getMessage());
                 connected = false;
             }
         }
