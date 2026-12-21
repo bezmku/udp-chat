@@ -23,6 +23,14 @@ final class ChatStyle {
     static final Color ACCENT = new Color(255, 190, 92);
     static final Color ACCENT_DARK = new Color(68, 49, 27);
     static final Color ERROR = new Color(255, 139, 128);
+    static final Color OUTGOING_BUBBLE = new Color(68, 51, 29);
+    static final Color OUTGOING_BORDER = new Color(104, 78, 43);
+    static final Color INCOMING_BUBBLE = new Color(29, 39, 50);
+    static final Color INCOMING_BORDER = new Color(46, 60, 76);
+    static final Color INCOMING_NAME = new Color(138, 194, 232);
+    static final Color SYSTEM_PILL = new Color(24, 32, 42);
+    static final Color ERROR_PILL = new Color(56, 30, 32);
+    static final Color LIVE_GREEN = new Color(92, 204, 138);
     private static final Font BODY = new Font("Dialog", Font.PLAIN, 13);
 
     private ChatStyle() {}
@@ -39,11 +47,15 @@ final class ChatStyle {
     }
 
     static JPanel surface(LayoutManager layout) {
-        return new SurfacePanel(layout, PANEL);
+        return new SurfacePanel(layout, PANEL, null, 14);
     }
 
     static JPanel surface(LayoutManager layout, Color color) {
-        return new SurfacePanel(layout, color);
+        return new SurfacePanel(layout, color, null, 14);
+    }
+
+    static JPanel surface(LayoutManager layout, Color color, Color border, int radius) {
+        return new SurfacePanel(layout, color, border, radius);
     }
 
     static JLabel label(String text, int size, Color color, boolean bold) {
@@ -76,10 +88,14 @@ final class ChatStyle {
 
     private static final class SurfacePanel extends JPanel {
         private final Color fill;
+        private final Color border;
+        private final int radius;
 
-        private SurfacePanel(LayoutManager layout, Color fill) {
+        private SurfacePanel(LayoutManager layout, Color fill, Color border, int radius) {
             super(layout);
             this.fill = fill;
+            this.border = border;
+            this.radius = radius;
             setOpaque(false);
             setForeground(TEXT);
         }
@@ -90,7 +106,11 @@ final class ChatStyle {
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
                     RenderingHints.VALUE_ANTIALIAS_ON);
             g.setColor(fill);
-            g.fillRoundRect(0, 0, getWidth(), getHeight(), 14, 14);
+            g.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 1, radius, radius);
+            if (border != null) {
+                g.setColor(border);
+                g.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, radius, radius);
+            }
             g.dispose();
             super.paintComponent(graphics);
         }
