@@ -1,7 +1,6 @@
 package com.chat.udp.gui;
 
 import com.chat.udp.server.ChatMessage;
-import com.chat.udp.server.StreamSnapshot;
 import com.chat.udp.server.UDPClient;
 
 import javax.swing.BorderFactory;
@@ -12,7 +11,6 @@ import javax.swing.JLabel;
 import javax.swing.JList;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
-import javax.swing.JTabbedPane;
 import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
 import java.awt.BorderLayout;
@@ -27,13 +25,8 @@ import java.util.LinkedHashSet;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 public class UDPClientGUI extends JFrame {
-    private static final Pattern SYSTEM_EVENT = Pattern.compile("^(.+) (joined|left|timed out)$");
-    private static final int STREAM_TAB_INDEX = 1;
-
     private volatile UDPClient client;
     private final JTextField username = ChatStyle.field("Bob");
     private final JTextField host = ChatStyle.field("127.0.0.1");
@@ -50,9 +43,7 @@ public class UDPClientGUI extends JFrame {
         return thread;
     });
 
-    private JTabbedPane tabs;
     private MessageTranscript transcript;
-    private LiveStreamPanel liveStreamPanel;
     private JButton connectButton;
     private JButton disconnectButton;
     private JButton sendButton;
@@ -68,9 +59,6 @@ public class UDPClientGUI extends JFrame {
         addWindowListener(new WindowAdapter() {
             @Override
             public void windowClosed(WindowEvent event) {
-                if (liveStreamPanel != null) {
-                    liveStreamPanel.stopTimers();
-                }
                 UDPClient activeClient = client;
                 client = null;
                 if (activeClient != null) {
@@ -85,7 +73,7 @@ public class UDPClientGUI extends JFrame {
         JPanel root = ChatStyle.panel(new BorderLayout(), ChatStyle.BACKGROUND);
         root.add(buildHeader(), BorderLayout.NORTH);
         root.add(buildSidebar(), BorderLayout.WEST);
-        root.add(buildMainTabs(), BorderLayout.CENTER);
+        root.add(buildConversation(), BorderLayout.CENTER);
         setContentPane(root);
     }
 
@@ -146,75 +134,6 @@ public class UDPClientGUI extends JFrame {
         return sidebar;
     }
 
-    private JTabbedPane buildMainTabs() {
-        tabs = new JTabbedPane(JTabbedPane.TOP);
-        tabs.setBackground(ChatStyle.PANEL);
-        tabs.setForeground(ChatStyle.TEXT);
-        tabs.setFont(new Font("Dialog", Font.BOLD, 12));
-        tabs.setOpaque(true);
-        tabs.setFocusable(false);
-        tabs.setBorder(BorderFactory.createEmptyBorder());
-        tabs.setUI(new javax.swing.plaf.basic.BasicTabbedPaneUI() {
-            @Override
-            protected void installDefaults() {
-                super.installDefaults();
-                tabAreaInsets = new java.awt.Insets(6, 18, 0, 18);
-                tabInsets = new java.awt.Insets(9, 18, 9, 18);
-                selectedTabPadInsets = new java.awt.Insets(0, 0, 0, 0);
-                contentBorderInsets = new java.awt.Insets(1, 0, 0, 0);
-            }
-
-            @Override
-            protected void paintTabBackground(java.awt.Graphics g, int tabPlacement,
-                                              int tabIndex, int x, int y, int w, int h,
-                                              boolean isSelected) {
-                g.setColor(isSelected ? ChatStyle.BACKGROUND : ChatStyle.PANEL);
-                g.fillRect(x, y, w, h);
-                if (isSelected) {
-                    g.setColor(ChatStyle.ACCENT);
-                    g.fillRect(x, y + h - 2, w, 2);
-                }
-            }
-
-            @Override
-            protected void paintTabBorder(java.awt.Graphics g, int tabPlacement,
-                                          int tabIndex, int x, int y, int w, int h,
-                                          boolean isSelected) {
-                // Keep tabs flat and borderless to match the dark UI.
-            }
-
-            @Override
-            protected void paintContentBorder(java.awt.Graphics g, int tabPlacement,
-                                              int selectedIndex) {
-                g.setColor(ChatStyle.BORDER);
-                int top = calculateTabAreaHeight(tabPlacement, runCount, maxTabHeight);
-                g.drawLine(0, top, tabPane.getWidth(), top);
-            }
-
-            @Override
-            protected void paintFocusIndicator(java.awt.Graphics g, int tabPlacement,
-                                               java.awt.Rectangle[] rects, int tabIndex,
-                                               java.awt.Rectangle iconRect,
-                                               java.awt.Rectangle textRect,
-                                               boolean isSelected) {
-                // No dotted focus box.
-            }
-        });
-
-        tabs.addTab("Chat", buildConversation());
-        liveStreamPanel = new LiveStreamPanel(
-                this::requestStream,
-                this::stopStream,
-                this::sendStreamUpdate);
-        tabs.addTab("Live Stream", liveStreamPanel);
-
-        tabs.setBackgroundAt(0, ChatStyle.PANEL);
-        tabs.setForegroundAt(0, ChatStyle.TEXT);
-        tabs.setBackgroundAt(1, ChatStyle.PANEL);
-        tabs.setForegroundAt(1, ChatStyle.TEXT);
-        return tabs;
-    }
-
     private JPanel buildConversation() {
         JPanel conversation = ChatStyle.panel(new BorderLayout(), ChatStyle.BACKGROUND);
         JPanel channel = ChatStyle.panel(new BorderLayout(0, 4), ChatStyle.BACKGROUND);
@@ -270,7 +189,6 @@ public class UDPClientGUI extends JFrame {
                         Integer.parseInt(serverPort), name);
                 newClient.setMessageListener(null);
                 newClient.setChatListener(this::handleChatMessage);
-                newClient.setStreamListener(this::handleStreamSnapshot);
                 newClient.connectForGui();
                 client = newClient;
                 SwingUtilities.invokeLater(() -> {
@@ -279,7 +197,6 @@ public class UDPClientGUI extends JFrame {
                     transcript.setLocalUsername(name);
                     addParticipant(name);
                     setConnected(true);
-                    liveStreamPanel.applyState(true, StreamSnapshot.idle(""));
                     appendSystem("Join datagram sent to " + serverHost + ":" + serverPort
                             + "; waiting for server traffic", false);
                 });
@@ -308,8 +225,6 @@ public class UDPClientGUI extends JFrame {
         setConnected(false);
         participants.clear();
         participantModel.clear();
-        liveStreamPanel.applyState(false, StreamSnapshot.idle(""));
-        updateStreamTabBadge(false, false);
         if (activeClient != null) {
             sendQueue.execute(activeClient::disconnect);
         }
@@ -347,31 +262,6 @@ public class UDPClientGUI extends JFrame {
         });
     }
 
-    private void requestStream() {
-        UDPClient activeClient = client;
-        if (activeClient == null) {
-            return;
-        }
-        liveStreamPanel.setRequesting();
-        sendQueue.execute(activeClient::requestStream);
-    }
-
-    private void stopStream() {
-        UDPClient activeClient = client;
-        if (activeClient == null) {
-            return;
-        }
-        sendQueue.execute(activeClient::stopStream);
-    }
-
-    private void sendStreamUpdate(String text) {
-        UDPClient activeClient = client;
-        if (activeClient == null) {
-            return;
-        }
-        sendQueue.execute(() -> activeClient.sendStreamUpdate(text));
-    }
-
     private void handleChatMessage(ChatMessage msg) {
         SwingUtilities.invokeLater(() -> {
             if (msg.type() == ChatMessage.Type.CHAT) {
@@ -380,13 +270,12 @@ public class UDPClientGUI extends JFrame {
                 return;
             }
             if (msg.type() == ChatMessage.Type.SYSTEM) {
-                Matcher system = SYSTEM_EVENT.matcher(msg.text());
-                if (system.matches()) {
-                    if ("joined".equals(system.group(2))) {
-                        addParticipant(system.group(1));
-                    } else {
-                        removeParticipant(system.group(1));
-                    }
+                if (msg.text().endsWith(" joined")) {
+                    addParticipant(msg.text().substring(0, msg.text().length() - 7));
+                } else if (msg.text().endsWith(" left")) {
+                    removeParticipant(msg.text().substring(0, msg.text().length() - 5));
+                } else if (msg.text().endsWith(" timed out")) {
+                    removeParticipant(msg.text().substring(0, msg.text().length() - 10));
                 }
                 transcript.addSystemMessage(msg.text(), false);
                 return;
@@ -397,34 +286,8 @@ public class UDPClientGUI extends JFrame {
                 setConnected(false);
                 participants.clear();
                 participantModel.clear();
-                liveStreamPanel.applyState(false, StreamSnapshot.idle("Connection lost."));
-                updateStreamTabBadge(false, false);
             }
         });
-    }
-
-    private void handleStreamSnapshot(StreamSnapshot snapshot) {
-        SwingUtilities.invokeLater(() -> {
-            boolean connected = client != null;
-            liveStreamPanel.applyState(connected, snapshot);
-            updateStreamTabBadge(connected && snapshot.active(), snapshot.ownedByMe());
-        });
-    }
-
-    private void updateStreamTabBadge(boolean active, boolean ownedByMe) {
-        if (tabs == null) {
-            return;
-        }
-        if (ownedByMe) {
-            tabs.setTitleAt(STREAM_TAB_INDEX, "Live Stream ●");
-            tabs.setForegroundAt(STREAM_TAB_INDEX, ChatStyle.LIVE_GREEN);
-        } else if (active) {
-            tabs.setTitleAt(STREAM_TAB_INDEX, "Live Stream ●");
-            tabs.setForegroundAt(STREAM_TAB_INDEX, ChatStyle.ACCENT);
-        } else {
-            tabs.setTitleAt(STREAM_TAB_INDEX, "Live Stream");
-            tabs.setForegroundAt(STREAM_TAB_INDEX, ChatStyle.TEXT);
-        }
     }
 
     private void addParticipant(String name) {

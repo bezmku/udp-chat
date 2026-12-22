@@ -24,7 +24,6 @@ public class UDPServerGUI extends JFrame {
     private UDPServer server;
     private final JLabel status = ChatStyle.label("STOPPED", 11, ChatStyle.MUTED, true);
     private final JLabel count = ChatStyle.label("0", 18, ChatStyle.TEXT, true);
-    private final JLabel activeStream = ChatStyle.label("None", 13, ChatStyle.MUTED, true);
     private final JLabel address = ChatStyle.label("0.0.0.0:5001", 13, ChatStyle.TEXT, true);
     private final DefaultListModel<String> clients = new DefaultListModel<>();
     private final JTextArea log = new JTextArea();
@@ -92,8 +91,6 @@ public class UDPServerGUI extends JFrame {
         information.add(address);
         information.add(ChatStyle.eyebrow("Registered clients"));
         information.add(count);
-        information.add(ChatStyle.eyebrow("Active live stream"));
-        information.add(activeStream);
 
         JPanel roster = ChatStyle.panel(new BorderLayout(0, 10), ChatStyle.PANEL);
         roster.add(ChatStyle.eyebrow("Registered clients"), BorderLayout.NORTH);
@@ -171,8 +168,6 @@ public class UDPServerGUI extends JFrame {
         status.setText("STOPPED");
         status.setForeground(ChatStyle.MUTED);
         count.setText("0");
-        activeStream.setText("None");
-        activeStream.setForeground(ChatStyle.MUTED);
         clients.clear();
         appendLog("UDP server stopped");
         start.setEnabled(true);
@@ -190,14 +185,6 @@ public class UDPServerGUI extends JFrame {
         clients.clear();
         for (int i = 0; i < next.size(); i++) clients.addElement(next.get(i));
         count.setText(String.valueOf(next.size()));
-        var stream = activeServer.getStreamStatus();
-        if (stream.active()) {
-            activeStream.setText(stream.owner() + " (session " + stream.sessionId() + ")");
-            activeStream.setForeground(ChatStyle.LIVE_GREEN);
-        } else {
-            activeStream.setText("None");
-            activeStream.setForeground(ChatStyle.MUTED);
-        }
     }
 
     private void appendLog(String message) {
